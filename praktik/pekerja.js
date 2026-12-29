@@ -6,13 +6,16 @@ const FOLDER = "/home/pyodide";
 const NAMA = "praktik.py";
 /** Batas tulisan per eksekusi, supaya perulangan yang terus mencetak tidak membuat browser macet. */
 const BATAS = 100_000;
+/** Batas tabel dan gambar per eksekusi. */
+const BATAS_TAMPILAN = 60;
 /** Pustaka yang tidak ada di daftar Pyodide, jadi dipasang dari PyPI. Nama impor dan nama paketnya sama. */
-const PYPI = new Set(["mlxtend", "seaborn", "openpyxl"]);
+const PYPI = new Set(["mlxtend", "seaborn", "openpyxl", "xlrd"]);
 
 const kirim = (pesan) => postMessage(pesan);
 
 let tulisan = "";
 let jumlah = 0;
+let jumlahTampilan = 0;
 let terakhir = 0;
 function kirimTulisan() {
   if (tulisan) kirim({ jenis: "teks", isi: tulisan });
@@ -29,13 +32,22 @@ function tulis(teks) {
     kirim({ jenis: "terpotong" });
   } else if (Date.now() - terakhir > 60) kirimTulisan();
 }
+/** Tabel (html) atau gambar (png), ditampilkan sesuai urutannya di antara tulisan. */
+function kirimTampilan(jenis, isi) {
+  if (++jumlahTampilan > BATAS_TAMPILAN) {
+    if (jumlahTampilan === BATAS_TAMPILAN + 1) kirim({ jenis: "terpotong" });
+    return;
+  }
+  kirimTulisan();
+  kirim({ jenis, isi });
+}
 const penulis = () => {
   const pembaca = new TextDecoder();
   return { write: (isi) => (tulis(pembaca.decode(isi, { stream: true })), isi.length) };
 };
 
 const BANTU = `
-import ast, base64, io, sys, traceback, warnings
+import ast, base64, importlib.machinery, io, sys, traceback, types, warnings
 
 # Peringatan milik Pyodide sendiri, bukan tentang kode mahasiswa
 warnings.filterwarnings("ignore", message=".*as_object_map.*")
@@ -51,9 +63,54 @@ def _gambar(plt):
         berkas = io.BytesIO()
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", DeprecationWarning)
-            plt.figure(nomor).savefig(berkas, format="png", dpi=110, bbox_inches="tight")
-        _kirim_gambar(base64.b64encode(berkas.getvalue()).decode())
+            gambar = plt.figure(nomor)
+            # Dibuat dua kali lebih rapat, lalu ditampilkan setengahnya supaya tajam di layar HP dan laptop
+            gambar.savefig(berkas, format="png", dpi=gambar.dpi * 2, bbox_inches="tight")
+        _kirim_tampilan("gambar", base64.b64encode(berkas.getvalue()).decode())
     plt.close("all")
+
+def _wakil(nilai, nama):
+    if isinstance(nilai, type):
+        return None
+    try:
+        return getattr(nilai, nama)()
+    except Exception:
+        return None
+
+def _tampilkan(*semua, **_):
+    """Menampilkan nilai seperti notebook: tabel, lalu gambar, lalu teks biasa."""
+    for nilai in semua:
+        sys.stdout.flush()
+        html = None if type(nilai).__module__.startswith("plotly") else _wakil(nilai, "_repr_html_")
+        if isinstance(html, str) and html and len(html) < 2_000_000:
+            _kirim_tampilan("html", html)
+            continue
+        png = _wakil(nilai, "_repr_png_")
+        if isinstance(png, tuple):
+            png = png[0]
+        if isinstance(png, bytes):
+            _kirim_tampilan("gambar", base64.b64encode(png).decode())
+            continue
+        print(repr(nilai))
+
+class _Html(str):
+    def _repr_html_(self):
+        return str(self)
+
+def _pasang_ipython():
+    # Cukup untuk "from IPython.display import display" yang sering ada di kode notebook
+    for nama in ("IPython", "IPython.display"):
+        modul = types.ModuleType(nama)
+        modul.__spec__ = importlib.machinery.ModuleSpec(nama, None)
+        sys.modules[nama] = modul
+    tampilan = sys.modules["IPython.display"]
+    tampilan.display, tampilan.HTML, tampilan.clear_output = _tampilkan, _Html, lambda *a, **k: None
+    sys.modules["IPython"].display = tampilan
+    # matplotlib menanyakannya; None berarti kode tidak berjalan di IPython sungguhan
+    sys.modules["IPython"].get_ipython = lambda: None
+    sys.modules["IPython"].version_info = (9, 0, 0)
+
+_pasang_ipython()
 
 def _siapkan(kode):
     modul = set()
@@ -73,10 +130,14 @@ def _atur_pustaka():
         matplotlib.use("agg")
         import matplotlib.pyplot as plt
         plt.close("all")
+        # Gaya dari eksekusi sebelumnya, misalnya sns.set_theme(), tidak ikut terbawa
+        matplotlib.rc_file_defaults()
+        matplotlib.use("agg")
         plt.show = lambda *a, **k: _gambar(plt)
     if _ada("pandas"):
         import pandas as pd
-        pd.set_option("display.width", 200, "display.max_columns", 40)
+        pd.reset_option("^display")
+        pd.set_option("display.max_columns", 20)
 
 def _ada(nama):
     import importlib.util
@@ -85,7 +146,7 @@ def _ada(nama):
 def _jalankan(kode):
     import linecache
     linecache.cache["${NAMA}"] = (len(kode), None, kode.splitlines(True), "${NAMA}")
-    ruang = {"__name__": "__main__", "__builtins__": __builtins__, "input": _tanpa_input}
+    ruang = {"__name__": "__main__", "__builtins__": __builtins__, "input": _tanpa_input, "display": _tampilkan}
     try:
         pohon = ast.parse(kode, "${NAMA}")
         akhir = None
@@ -95,8 +156,9 @@ def _jalankan(kode):
         exec(compile(pohon, "${NAMA}", "exec"), ruang)
         if akhir is not None:
             nilai = eval(compile(akhir, "${NAMA}", "eval"), ruang)
-            if nilai is not None:
-                print(repr(nilai))
+            # Titik koma di akhir menyembunyikan nilai, sama seperti di notebook
+            if nilai is not None and not kode.rstrip().endswith(";"):
+                _tampilkan(nilai)
         return None
     except SystemExit:
         return None
@@ -128,10 +190,7 @@ async function siapkanMesin() {
   const py = await loadPyodide();
   py.setStdout(penulis());
   py.setStderr(penulis());
-  py.globals.set("_kirim_gambar", (isi) => {
-    kirimTulisan();
-    kirim({ jenis: "gambar", isi });
-  });
+  py.globals.set("_kirim_tampilan", kirimTampilan);
   py.runPython(BANTU);
   return py;
 }
@@ -147,7 +206,9 @@ async function muatPustaka(py, kode) {
   if (nama.has("pandas") && /\.(plot|hist|boxplot)\b/.test(kode)) nama.add("matplotlib");
   if (/read_excel|to_excel/.test(kode)) nama.add("openpyxl");
   if (nama.has("mlxtend")) ["pandas", "scipy", "sklearn", "matplotlib", "joblib"].forEach((n) => nama.add(n));
-  if (nama.has("seaborn")) ["pandas", "matplotlib"].forEach((n) => nama.add(n));
+  if (/\.style\b/.test(kode)) ["jinja2", "matplotlib"].forEach((n) => nama.add(n));
+  if (/\.xls["']/.test(kode)) nama.add("xlrd");
+  if (nama.has("seaborn")) ["pandas", "matplotlib", "scipy"].forEach((n) => nama.add(n));
 
   const ada = py.globals.get("_ada");
   const kurang = [...nama].filter((n) => !ada(n));
@@ -164,6 +225,11 @@ async function muatPustaka(py, kode) {
     }
     py.runPython("import importlib; importlib.invalidate_caches()");
   }
+  // Membuka data dari alamat web, misalnya pd.read_csv("https://...") atau sns.load_dataset("tips")
+  if (/https?:\/\/|load_dataset|fetch_/.test(kode)) {
+    await py.loadPackage("pyodide-http", { messageCallback: () => {}, errorCallback: () => {} });
+    py.runPython("import pyodide_http; pyodide_http.patch_all()");
+  }
   py.runPython("_atur_pustaka()");
 }
 
@@ -178,6 +244,7 @@ addEventListener("message", ({ data }) => {
 async function kerjakan({ kode, berkas }) {
   tulisan = "";
   jumlah = 0;
+  jumlahTampilan = 0;
   let galat = null;
   let petunjuk = null;
   let mulai;
