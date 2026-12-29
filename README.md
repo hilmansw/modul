@@ -55,6 +55,7 @@ Isi modul dan soal quiz dienkripsi dengan AES-256-GCM. Kuncinya diturunkan dari 
 | TypeScript | 6.0 | Pemeriksaan tipe |
 | Tailwind CSS | 4.3 | Gaya tampilan |
 | Framer Motion | 15.0 | Animasi |
+| lottie-web | 5.13 | Animasi Lottie di beranda |
 | KaTeX | 0.16 | Rumus matematika |
 | Heroicons | 2.2 | Ikon |
 
