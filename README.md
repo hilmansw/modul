@@ -7,11 +7,11 @@ Mata kuliah yang tersedia saat ini adalah Data Mining (TIF-6051, 2 SKS) dengan 1
 
 ## Cara membuka modul
 
-1. Buka situs, lalu pilih **Masuk sebagai Mahasiswa**.
+1. Buka situs, lalu pilih **Masuk sebagai Mahasiswa** dan masukkan password kelas dari dosen.
 2. Pilih mata kuliah dan modulnya.
-3. Masukkan password modul dari dosen. Setiap modul punya password sendiri.
+3. Masukkan password modul. Setiap modul punya password sendiri.
 
-Daftar materi dan RPS bisa dilihat tanpa password. Quiz terbuka mengikuti modul yang sudah dibuka.
+Daftar materi dan RPS tampil setelah masuk. Quiz terbuka mengikuti modul yang sudah dibuka.
 
 ## Modul Data Mining
 
@@ -44,7 +44,7 @@ Halaman lain: [Quiz](https://hilmansw.github.io/modul/data-mining/quiz/) dan [RP
 
 ## Keamanan isi
 
-Isi modul dan soal quiz dienkripsi dengan AES-256-GCM. Kuncinya diturunkan dari password modul dengan PBKDF2, dan isinya baru dibuka di browser pengunjung. Password tidak disimpan di repositori ini.
+Isi modul dan soal quiz dienkripsi dengan AES-256-GCM. Kuncinya diturunkan dari password kelas dan password modul dengan PBKDF2, dan isinya baru dibuka di browser pengunjung. Password tidak disimpan di repositori ini.
 
 ## Teknologi
 
