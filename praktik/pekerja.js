@@ -384,8 +384,22 @@ const tanpaPerintah = (kode) => kode.replace(/^[ \t]*[!%].*$/gm, "");
 
 let antrean = Promise.resolve();
 addEventListener("message", ({ data }) => {
-  antrean = antrean.then(() => (data.periksa ? periksa(data) : kerjakan(data)));
+  antrean = antrean.then(() => (data.siapkan ? sambungkan() : data.periksa ? periksa(data) : kerjakan(data)));
 });
+
+/** Menyiapkan Python tanpa menjalankan kode, untuk tombol Connect. */
+async function sambungkan() {
+  let berhasil = true;
+  try {
+    mesin ??= siapkanMesin();
+    await mesin;
+  } catch (salah) {
+    mesin = undefined;
+    berhasil = false;
+    console.error(salah);
+  }
+  postMessage({ jenis: "siap", berhasil });
+}
 
 /** Membaca nama dan jenis kolom sebuah berkas, supaya kode di panel Tambah fungsi sesuai isinya. */
 async function periksa({ periksa: nama, berkas }) {
