@@ -59,11 +59,11 @@ import ast, base64, importlib.machinery, io, pprint, sys, traceback, types, warn
 # Peringatan milik Pyodide sendiri, bukan tentang kode mahasiswa
 warnings.filterwarnings("ignore", message=".*as_object_map.*")
 
-class InputTidakTersedia(Exception):
+class InputNotAvailable(Exception):
     pass
 
 def _tanpa_input(*_):
-    raise InputTidakTersedia("input()")
+    raise InputNotAvailable("input()")
 
 def _gambar(plt):
     for nomor in plt.get_fignums():
@@ -197,7 +197,7 @@ def _jalankan(kode, nama, buku):
             petunjuk = "pustaka"
         elif isinstance(salah, FileNotFoundError):
             petunjuk = "berkas"
-        elif isinstance(salah, InputTidakTersedia):
+        elif isinstance(salah, InputNotAvailable):
             petunjuk = "input"
         elif isinstance(salah, NameError):
             petunjuk = "urutan"
