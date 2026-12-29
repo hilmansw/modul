@@ -14,16 +14,20 @@ const PYPI = new Set(["mlxtend", "seaborn", "openpyxl", "xlrd"]);
 const kirim = (pesan) => postMessage(pesan);
 
 let tulisan = "";
+/** "teks" untuk print, "peringatan" untuk stderr, dibedakan warnanya seperti di notebook. */
+let aliran = "teks";
 let jumlah = 0;
 let jumlahTampilan = 0;
 let terakhir = 0;
 function kirimTulisan() {
-  if (tulisan) kirim({ jenis: "teks", isi: tulisan });
+  if (tulisan) kirim({ jenis: aliran, isi: tulisan });
   tulisan = "";
   terakhir = Date.now();
 }
-function tulis(teks) {
+function tulis(teks, jenis) {
   if (jumlah >= BATAS) return;
+  if (jenis !== aliran) kirimTulisan();
+  aliran = jenis;
   const sisa = BATAS - jumlah;
   jumlah += teks.length;
   tulisan += teks.slice(0, sisa);
@@ -41,13 +45,13 @@ function kirimTampilan(jenis, isi) {
   kirimTulisan();
   kirim({ jenis, isi });
 }
-const penulis = () => {
+const penulis = (jenis) => {
   const pembaca = new TextDecoder();
-  return { write: (isi) => (tulis(pembaca.decode(isi, { stream: true })), isi.length) };
+  return { write: (isi) => (tulis(pembaca.decode(isi, { stream: true }), jenis), isi.length) };
 };
 
 const BANTU = `
-import ast, base64, importlib.machinery, io, sys, traceback, types, warnings
+import ast, base64, importlib.machinery, io, pprint, sys, traceback, types, warnings
 
 # Peringatan milik Pyodide sendiri, bukan tentang kode mahasiswa
 warnings.filterwarnings("ignore", message=".*as_object_map.*")
@@ -77,6 +81,14 @@ def _wakil(nilai, nama):
     except Exception:
         return None
 
+def _teks(nilai):
+    # Mengikuti IPython: isi yang panjang dipecah per baris, dan objek tanpa repr sendiri ditulis lebih pendek
+    if type(nilai).__repr__ is object.__repr__:
+        return f"<{type(nilai).__module__}.{type(nilai).__qualname__} at {id(nilai):#x}>"
+    if type(nilai) in (dict, list, tuple, set):
+        return pprint.pformat(nilai, width=79, sort_dicts=False)
+    return repr(nilai)
+
 def _tampilkan(*semua, **_):
     """Menampilkan nilai seperti notebook: tabel, lalu gambar, lalu teks biasa."""
     for nilai in semua:
@@ -91,7 +103,7 @@ def _tampilkan(*semua, **_):
         if isinstance(png, bytes):
             _kirim_tampilan("gambar", base64.b64encode(png).decode())
             continue
-        print(repr(nilai))
+        print(_teks(nilai))
 
 class _Html(str):
     def _repr_html_(self):
@@ -188,8 +200,8 @@ async function siapkanMesin() {
   // Diimpor di sini, bukan di awal berkas, karena impor di awal ikut dibatasi aturan keamanan halaman (worker-src)
   const { loadPyodide } = await import(PYODIDE);
   const py = await loadPyodide();
-  py.setStdout(penulis());
-  py.setStderr(penulis());
+  py.setStdout(penulis("teks"));
+  py.setStderr(penulis("peringatan"));
   py.globals.set("_kirim_tampilan", kirimTampilan);
   py.runPython(BANTU);
   return py;
